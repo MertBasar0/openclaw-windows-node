@@ -36,8 +36,8 @@ public class LocalizationValidationTests
         // provider/model ID placeholders are literal identifier examples.
         "DefaultModelPage_CustomApiAnthropic.Content",
         "DefaultModelPage_CustomApiOpenAiResponses.Content",
-        "DefaultModelPage_CustomProviderId.PlaceholderText",
-        "DefaultModelPage_CustomProviderModels.PlaceholderText",
+        "DefaultModelPage_CustomProviderIdField.PlaceholderText",
+        "DefaultModelPage_CustomProviderModelsField.PlaceholderText",
         // Updater dependency recovery is seeded in English across every locale.
         // Translate the explanation and manual-release action together after review.
         "Update_Message_Unavailable",
@@ -83,9 +83,9 @@ public class LocalizationValidationTests
         // supported locales per onboarding terminology.
         "DiagnosticsPage_Section_Gateway.Text",
         // Sample IDs / brand identifiers — same across locales.
-        "VoiceSettingsPage_ElevenLabsVoiceIdBox.PlaceholderText",
-        "VoiceSettingsPage_ElevenLabsModelBox.PlaceholderText",
-        "VoiceSettingsPage_MiniMaxModelBox.PlaceholderText",
+        "VoiceSettingsPage_ElevenLabsVoiceIdField.PlaceholderText",
+        "VoiceSettingsPage_ElevenLabsModelField.PlaceholderText",
+        "VoiceSettingsPage_MiniMaxModelField.PlaceholderText",
         // Capability command identifier — should match the wire/API name.
         "NotificationsPage_MetadataSystemRun",
         // Punctuation-only layout format; localized parts are supplied by
@@ -248,13 +248,6 @@ public class LocalizationValidationTests
         // Canonical product surface name, unchanged across locales.
         "SandboxPage_Title.Text",
         "SandboxPage_OneDrive.Text",
-        // SessionsPage runtime accessibility strings — seeded English-only across
-        // all 5 locales using the deferred-translation pattern. These are
-        // tooltip / AutomationProperties.Name overrides on the OpenChat button.
-        // Same precedent as the PermissionsPage / InstancesPage / ConfigPage
-        // runtime keys above.
-        "SessionsPage_OpenChatButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip",
-        "SessionsPage_OpenChatButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name",
         // CronPage / InfoBar / HubWindow nav / CommandCenter runtime strings —
         // seeded English-only across all 5 locales using the deferred-translation
         // pattern. Fetched at runtime via LocalizationHelper. Same precedent as
@@ -372,7 +365,6 @@ public class LocalizationValidationTests
 
     private static readonly string[] RequiredLocalizedAccessibilityKeys =
     [
-        "Onboarding_Ready_Chat.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name",
         "SandboxPage_UnavailablePrimaryButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name",
         "SandboxPage_PresetLockedButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name",
         "SandboxPage_PresetBalancedButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name",
@@ -566,6 +558,25 @@ public class LocalizationValidationTests
         value.Contains("http://", StringComparison.Ordinal) ||
         value.Contains("https://", StringComparison.Ordinal) ||
         value.Contains("~/", StringComparison.Ordinal);
+
+    [Fact]
+    public void ConnectionTopologyExplanation_UsesTheDisplayedLabelsInEveryLocale()
+    {
+        foreach (var localeDir in Directory.GetDirectories(GetStringsDirectory()))
+        {
+            var resources = LoadResw(Path.Combine(localeDir, "Resources.resw"));
+            var labels = new[]
+            {
+                resources["ConnectionPage_TopologyLocal"],
+                resources["ConnectionPage_TopologyLAN"],
+                resources["ConnectionPage_TopologyRemote"],
+            };
+            var tooltip = string.Format(CultureInfo.InvariantCulture,
+                resources["ConnectionPage_TopologyTooltip"], labels[0], labels[1], labels[2]);
+
+            Assert.All(labels, label => Assert.Contains(label, tooltip, StringComparison.Ordinal));
+        }
+    }
 
     [Fact]
     public void MojibakeDetector_FindsWindows1252Substrings()
@@ -1012,6 +1023,66 @@ public class LocalizationValidationTests
     }
 
     [Fact]
+    public void SessionsHub_AllRuntimeReferencesResolveInEveryLocale()
+    {
+        var keys = ReadSessionsHubReferences();
+        Assert.Contains("SessionsHub_CloudWorker", keys);
+        Assert.Contains("SessionsHub_Overrides", keys);
+        Assert.Contains("SessionsPage_Status_Ready", keys);
+        var failures = new List<string>();
+        foreach (var localeDir in Directory.GetDirectories(GetStringsDirectory()))
+        {
+            var locale = Path.GetFileName(localeDir);
+            var resources = LoadResw(Path.Combine(localeDir, "Resources.resw"));
+            failures.AddRange(keys
+                .Where(key => !resources.TryGetValue(key, out var value) || string.IsNullOrWhiteSpace(value))
+                .Select(key => $"{locale}: missing {key}"));
+        }
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    private static string[] ReadSessionsHubReferences()
+    {
+        const string prefix = "SessionsHub_";
+        var sources = Directory.GetFiles(Path.Combine(TestRepositoryPaths.GetRepositoryRoot(),
+            "src", "OpenClaw.Tray.WinUI", "Sessions"), "*.cs").Select(File.ReadAllText).ToArray();
+        // A missing key renders as fallback text instead of throwing, so follow every T/F call
+        // site; otherwise catalog entries lost in a merge surface only in mounted UI tests.
+        Assert.Contains(sources, source => source.Contains(
+            "internal static string T(string key) => LocalizationHelper.GetString(\"SessionsHub_\" + key);",
+            StringComparison.Ordinal));
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        var unclassified = new List<string>();
+        foreach (var source in sources)
+        {
+            foreach (Match call in Regex.Matches(source, """(?<!\w)[TF]\((?<arg>[^)]*)"""))
+            {
+                var arg = call.Groups["arg"].Value.Trim();
+                if (Regex.IsMatch(arg, """^(string key\b|key$|key,)"""))
+                    continue;
+                if (Regex.Match(arg, """^"(?<key>\w+)"\s*(,|$)""") is { Success: true } literal)
+                {
+                    keys.Add(prefix + literal.Groups["key"].Value);
+                }
+                else if (Regex.Match(arg, """\?\s*"(?<a>\w+)"\s*:\s*"(?<b>\w+)"$""") is { Success: true } choice)
+                {
+                    keys.Add(prefix + choice.Groups["a"].Value);
+                    keys.Add(prefix + choice.Groups["b"].Value);
+                }
+                else
+                {
+                    unclassified.Add(arg);
+                }
+            }
+            foreach (Match call in Regex.Matches(source, """LocalizationHelper\.GetString\("(?<key>[^"]+)"\)"""))
+                keys.Add(call.Groups["key"].Value);
+        }
+        Assert.True(unclassified.Count == 0,
+            "Update this source contract for new Sessions localization call shapes: " + string.Join("; ", unclassified));
+        return keys.ToArray();
+    }
+
+    [Fact]
     public void NoLocale_HasDuplicateKeys()
     {
         var stringsDir = GetStringsDirectory();
@@ -1186,12 +1257,14 @@ public class LocalizationValidationTests
                     "Systems_Number_0" => ["pt-br"],
                     "Systems_Number_6" => ["fr-fr"],
                     "Search_Dashboard" or "Search_Group_Dashboard" or "Search_Dashboard_Apps" or
-                        "Search_Dashboard_Dashboards" or "Search_Group_Chats" => ["nl-nl"],
+                        "Search_Dashboard_Dashboards" or "Search_Group_Chats" or "Chat_Panel_Dashboard" => ["nl-nl"],
                     "Search_Dashboard_Plugins" => ["pt-br"],
                     "Search_Dashboard_Secrets" => ["fr-fr"],
                     "Search_Group_Agents" => ["fr-fr", "nl-nl"],
                     // The web's lowercase code-block label is the same word in French and Dutch.
                     "Chat_Code_LanguageFallback" => ["fr-fr", "nl-nl"],
+                    // Dutch uses the English loanword for the web's subagent count.
+                    "Chat_Activity_SubagentOne" or "Chat_Activity_SubagentMany" => ["nl-nl"],
                     // Key-cap label printed on those locales' keyboards; French keyboards print "Échap".
                     "SettingsShell_BackToAppKeyHint" => ["nl-nl", "pt-br", "zh-cn", "zh-tw"],
                     _ => [],
