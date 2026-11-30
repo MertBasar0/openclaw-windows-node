@@ -2,7 +2,7 @@ name: PR 1960 Windows x64 handoff
 
 on:
   push:
-    branches: [test/pr1960-windows-x64-handoff-20261109]
+    branches: [test/pr1960-windows-x64-handoff-20261201]
 
 permissions:
   contents: read
@@ -16,14 +16,14 @@ jobs:
       run:
         shell: pwsh
     env:
-      SOURCE_SHA: 0dc2a5da2a09135b6ce74c2d0b83793899f8f402
-      BASELINE: 2026.11.1
-      NUMERIC_BASELINE: 2026.11.1.0
-      TARGET: v2026.11.2-alpha.10
-      TARGET_ASSET: OpenClawTray-2026.11.2-alpha.10-win-x64.zip
+      SOURCE_SHA: bd11286485af548f7dd286f2eb244773bd8c309c
+      BASELINE: 2026.11.3
+      NUMERIC_BASELINE: 2026.11.3.0
+      TARGET: v2026.11.12-alpha.1
+      TARGET_ASSET: OpenClawTray-2026.11.12-alpha.1-win-x64.zip
       # Mirror the upstream non-tag x64 Release smoke job.
       RequireSignedCleanupHost: "${{ startsWith(github.ref, 'refs/tags/v') }}"
-      ZIP_NAME: OpenClawTray-PR1960-0dc2a5da-2026.11.1-win-x64.zip
+      ZIP_NAME: OpenClawTray-PR1960-bd112864-2026.11.3-win-x64.zip
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
     steps:
@@ -37,7 +37,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: openclaw/openclaw-windows-node
-          ref: 0dc2a5da2a09135b6ce74c2d0b83793899f8f402
+          ref: bd11286485af548f7dd286f2eb244773bd8c309c
           path: source
           fetch-depth: 0
           persist-credentials: false
