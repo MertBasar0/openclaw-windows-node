@@ -2,7 +2,7 @@ name: PR 1960 Windows x64 handoff
 
 on:
   push:
-    branches: [test/pr1960-windows-x64-handoff-20261201]
+    branches: [test/pr1960-windows-x64-handoff-20261201b]
 
 permissions:
   contents: read
@@ -59,6 +59,8 @@ jobs:
             "-p:AssemblyVersion=$env:NUMERIC_BASELINE", "-p:FileVersion=$env:NUMERIC_BASELINE",
             '-p:IncludeSourceRevisionInInformationalVersion=false'
           )
+          # main's NuGet.Config maps Reactor to this ignored, digest-checked local feed.
+          ./scripts/Initialize-ReactorPackages.ps1
           dotnet restore src/OpenClaw.Tray.WinUI -r win-x64 @options
           if ($LASTEXITCODE) { throw 'Restore failed.' }
           dotnet publish src/OpenClaw.Tray.WinUI -c Release -r win-x64 --self-contained --no-restore -o $publish @options
