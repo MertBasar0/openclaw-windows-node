@@ -203,7 +203,9 @@ public sealed class InstallerIssAssertionTests
         Assert.DoesNotContain("/Create", migration);
         Assert.DoesNotContain("/ENABLE", migration);
         Assert.DoesNotContain(".Enabled", migration);
-        Assert.Matches(@"procedure CurStepChanged\(CurStep: TSetupStep\);\r?\nbegin\r?\n  if CurStep = ssPostInstall then\r?\n    MigrateLegacyBackgroundLaunch;", iss);
+        // The startup shortcut migration shares the post-install block, so allow its begin/end
+        // and comment, but the Run value migration must still be the first call there.
+        Assert.Matches(@"procedure CurStepChanged\(CurStep: TSetupStep\);\r?\nbegin\r?\n  if CurStep = ssPostInstall then\r?\n(?:  begin\r?\n(?:    \{[^}]*\}\r?\n)?)?    MigrateLegacyBackgroundLaunch;", iss);
     }
 
     [Fact]
