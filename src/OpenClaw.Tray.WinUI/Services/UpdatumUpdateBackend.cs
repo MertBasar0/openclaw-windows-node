@@ -13,24 +13,51 @@ internal sealed class UpdatumUpdateBackend : IUpdateBackend
     // Updatum reads a single page of 30 releases. 100 is GitHub's per-page maximum.
     private const int AlphaChannelReleasePageSize = 100;
 
-    private readonly UpdatumManager _updater = new("openclaw", "openclaw-windows-node")
-    {
-        FetchOnlyLatestRelease = true,
-        InstallUpdateSingleFileExecutableName = "OpenClaw.Tray.WinUI",
-    };
+    private readonly UpdatumManager _updater;
+    private readonly Func<UpdatumDownloadedAsset, Task> _install;
 
     // Maps each candidate this backend handed out, by instance rather than record
     // equality, back to its GitHub release. Entries go away with the candidate.
     private readonly ConditionalWeakTable<UpdateReleaseCandidate, Octokit.Release> _releases = new();
 
+    public UpdatumUpdateBackend()
+        : this(new UpdatumManager("openclaw", "openclaw-windows-node")
+        {
+            FetchOnlyLatestRelease = true,
+            InstallUpdateSingleFileExecutableName = "OpenClaw.Tray.WinUI",
+        })
+    {
+    }
+
+    /// <summary>
+    /// Tests pass their own manager and replace the install step, which would
+    /// otherwise start the installer and end the process.
+    /// </summary>
+    internal UpdatumUpdateBackend(
+        UpdatumManager updater,
+        Func<UpdatumDownloadedAsset, Task>? install = null)
+    {
+        _updater = updater;
+        _install = install ?? (asset => _updater.InstallUpdateAsync(asset));
+    }
+
     public Task<bool> CheckForUpdatesAsync()
+    {
+        ApplyChannelOptions();
+        return _updater.CheckForUpdatesAsync();
+    }
+
+    /// <summary>
+    /// Stable reads only the latest release. Alpha also reads prereleases, up to
+    /// GitHub's page maximum, because Updatum reads one page of 30 by default.
+    /// </summary>
+    internal void ApplyChannelOptions()
     {
         var allowAlpha = UpdateCheckPipeline.IsAlphaChannelEnabled;
         _updater.FetchOnlyLatestRelease = !allowAlpha;
         _updater.AllowPreReleases = allowAlpha;
         if (allowAlpha)
             UpdatumManager.GitHubApiOptions.PageSize = AlphaChannelReleasePageSize;
-        return _updater.CheckForUpdatesAsync();
     }
 
     public string? GetChangelog() => _updater.GetChangelog(true);
@@ -53,7 +80,7 @@ internal sealed class UpdatumUpdateBackend : IUpdateBackend
         }
 
         Logger.Info("Installing update and restarting...");
-        await _updater.InstallUpdateAsync(downloadedAsset);
+        await _install(downloadedAsset);
         return true;
     }
 
