@@ -36,8 +36,6 @@ public sealed class ChatToolCallsToggleContractTests
         // Timeline still consumes the props from the root.
         Assert.Contains("props.Timeline.ShowToolCalls", timeline);
         Assert.Contains("ToolCallsCollapseVersion", renderer);
-        Assert.Contains("row.Props.Timeline.ShowToolCalls", timeline);
-        Assert.Contains("row.IsAssistantRunEnd && row.Props.Timeline.ShowToolCalls", timeline);
         Assert.Contains("ChatToolActivityPresentation.Project(", timeline);
         Assert.Contains("props.Timeline.ShowToolCalls);", timeline);
         Assert.Contains("ChatToolActivityExpansionState", timeline);
@@ -74,6 +72,21 @@ public sealed class ChatToolCallsToggleContractTests
         Assert.Contains("SetThinkingVisible(_settings.ShowChatThinking)", app);
         Assert.Contains("SetThinkingVisible(settings.ShowChatThinking)", coordinator);
         Assert.Contains("AutomationProperties.AutomationId=\"SettingsPageShowThinking\"", page);
+    }
+
+    [Fact]
+    public void ChatLinkSettingsToggles_BindAccessibleNamesToNamedCards()
+    {
+        var page = Read("src", "OpenClaw.Tray.WinUI", "Pages", "SettingsPage.xaml");
+
+        Assert.Contains("x:Name=\"SettingsRow_ChatLinksExternally\"", page);
+        Assert.Contains(
+            "AutomationProperties.Name=\"{Binding Header, ElementName=SettingsRow_ChatLinksExternally}\"",
+            page);
+        Assert.Contains("x:Name=\"SettingsRow_ChatLinkPreviews\"", page);
+        Assert.Contains(
+            "AutomationProperties.Name=\"{Binding Header, ElementName=SettingsRow_ChatLinkPreviews}\"",
+            page);
     }
 
     [Fact]

@@ -109,6 +109,13 @@ public class SettingsManager
 
     // Notifications
     public bool ShowNotifications { get => _data.ShowNotifications; set => _data = _data with { ShowNotifications = value }; }
+    public bool ShowDesktopCompanion { get => _data.ShowDesktopCompanion; set => _data = _data with { ShowDesktopCompanion = value }; }
+    public bool DesktopCompanionOnlyWhenMinimized { get => _data.DesktopCompanionOnlyWhenMinimized; set => _data = _data with { DesktopCompanionOnlyWhenMinimized = value }; }
+    public int DesktopCompanionScalePercent
+    {
+        get => _data.DesktopCompanionScalePercent;
+        set => _data = _data with { DesktopCompanionScalePercent = NormalizeDesktopCompanionScale(value) };
+    }
     public string NotificationSound { get => _data.NotificationSound ?? "Default"; set => _data = _data with { NotificationSound = value }; }
     
     // Notification filters
@@ -139,6 +146,12 @@ public class SettingsManager
     public bool UseLegacyWebChat { get => _data.UseLegacyWebChat; set => _data = _data with { UseLegacyWebChat = value }; }
     public bool ShowCompletedSessions { get => _data.ShowCompletedSessions; set => _data = _data with { ShowCompletedSessions = value }; }
     public string AppTheme { get => NormalizeAppTheme(_data.AppTheme); set => _data = _data with { AppTheme = NormalizeAppTheme(value) }; }
+    /// <summary>Gateway theme and backdrop; the default value is persisted as absent so legacy files stay unchanged.</summary>
+    public OpenClaw.Shared.Themes.AppearanceSettings Appearance
+    {
+        get => _data.Appearance ?? OpenClaw.Shared.Themes.AppearanceSettings.Default;
+        set => _data = _data with { Appearance = value is null || value == OpenClaw.Shared.Themes.AppearanceSettings.Default ? null : value };
+    }
     public bool? ShowDiagnosticsOverride { get => _data.ShowDiagnostics; set => _data = _data with { ShowDiagnostics = value }; }
     public bool ShowDiagnosticsEffective => _data.ShowDiagnostics ?? OpenClawTray.Helpers.DiagnosticsGate.BuildDefault;
     public string OpenTelemetryEndpoint { get => _data.OpenTelemetryEndpoint ?? ""; set => _data = _data with { OpenTelemetryEndpoint = NormalizeOptionalString(value) }; }
@@ -181,6 +194,10 @@ public class SettingsManager
     public bool ShowChatToolCalls { get => _data.ShowChatToolCalls; set => _data = _data with { ShowChatToolCalls = value }; }
     /// <summary>Show supplied assistant reasoning in the chat timeline.</summary>
     public bool ShowChatThinking { get => _data.ShowChatThinking; set => _data = _data with { ShowChatThinking = value }; }
+    /// <summary>Open chat web links outside Companion instead of in the Gateway-scoped browser panel.</summary>
+    public bool OpenChatLinksExternally { get => _data.OpenChatLinksExternally; set => _data = _data with { OpenChatLinksExternally = value }; }
+    /// <summary>Opt in to fetching passive previews for links hovered in chat.</summary>
+    public bool ShowChatLinkPreviews { get => _data.ShowChatLinkPreviews; set => _data = _data with { ShowChatLinkPreviews = value }; }
     /// <summary>Play audio feedback chimes on listen start/stop.</summary>
     public bool VoiceAudioFeedback { get => _data.VoiceAudioFeedback; set => _data = _data with { VoiceAudioFeedback = value }; }
     public bool NodeTtsEnabled { get => _data.NodeTtsEnabled; set => _data = _data with { NodeTtsEnabled = value }; }
@@ -262,6 +279,32 @@ public class SettingsManager
     }
     private static Dictionary<string, List<string>>? NullIfEmpty(Dictionary<string, List<string>> pins) =>
         pins.Count == 0 ? null : pins;
+
+    public void SetHomeTab(string? scopeKey, string tag)
+    {
+        var all = CloneHomeTabs(_data.HomeTabByGateway);
+        all[OpenClawTray.Presentation.PinnedPages.ScopeKey(scopeKey)] =
+            OpenClawTray.Presentation.WorkspaceHomeTabs.Tag(OpenClawTray.Presentation.WorkspaceHomeTabs.Parse(tag));
+        _data = _data with { HomeTabByGateway = all };
+    }
+
+    private static Dictionary<string, string>? CloneHomeTabs(Dictionary<string, string>? source, bool nullIfEmpty)
+    {
+        var clone = CloneHomeTabs(source);
+        return nullIfEmpty && clone.Count == 0 ? null : clone;
+    }
+
+    private static Dictionary<string, string> CloneHomeTabs(Dictionary<string, string>? source)
+    {
+        var clone = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (source is null) return clone;
+        foreach (var (key, tag) in source)
+        {
+            if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(tag)) continue;
+            clone[key.Trim()] = tag.Trim();
+        }
+        return clone;
+    }
 
     private static Dictionary<string, List<string>> ClonePinnedPages(Dictionary<string, List<string>>? source)
     {
@@ -440,6 +483,7 @@ public class SettingsManager
         EnableMcpServer = false,
         A2UIImageHosts = new(),
         PinnedPagesByGateway = null,
+        HomeTabByGateway = null,
         HasSeenActivityStreamTip = false,
         SkippedUpdateTag = "",
         PreferredGatewayId = null,
@@ -474,6 +518,7 @@ public class SettingsManager
             SshTunnelRemotePort = loaded.SshTunnelRemotePort <= 0 ? defaults.SshTunnelRemotePort : loaded.SshTunnelRemotePort,
             SshTunnelLocalPort = loaded.SshTunnelLocalPort <= 0 ? defaults.SshTunnelLocalPort : loaded.SshTunnelLocalPort,
             NotificationSound = loaded.NotificationSound ?? defaults.NotificationSound,
+            DesktopCompanionScalePercent = NormalizeDesktopCompanionScale(loaded.DesktopCompanionScalePercent),
             SttLanguage = string.IsNullOrWhiteSpace(loaded.SttLanguage) ? defaults.SttLanguage : loaded.SttLanguage,
             SttModelName = string.IsNullOrWhiteSpace(loaded.SttModelName) ? defaults.SttModelName : loaded.SttModelName,
             SttSilenceTimeout = loaded.SttSilenceTimeout > 0 ? loaded.SttSilenceTimeout : defaults.SttSilenceTimeout,
@@ -490,6 +535,7 @@ public class SettingsManager
             TtsKokoroVoiceId = string.IsNullOrWhiteSpace(loaded.TtsKokoroVoiceId) ? defaults.TtsKokoroVoiceId : loaded.TtsKokoroVoiceId,
             A2UIImageHosts = loaded.A2UIImageHosts is { Count: > 0 } hosts ? new List<string>(hosts) : new(),
             PinnedPagesByGateway = NullIfEmpty(ClonePinnedPages(loaded.PinnedPagesByGateway)),
+            HomeTabByGateway = CloneHomeTabs(loaded.HomeTabByGateway, nullIfEmpty: true),
             SkippedUpdateTag = loaded.SkippedUpdateTag ?? defaults.SkippedUpdateTag,
             PreferredGatewayId = loaded.PreferredGatewayId ?? defaults.PreferredGatewayId,
             AppTheme = NormalizeAppTheme(loaded.AppTheme),
@@ -656,6 +702,7 @@ public class SettingsManager
         OpenTelemetryProtocol = OpenTelemetryEndpointProtocol.Normalize(OpenTelemetryProtocol),
         A2UIImageHosts = A2UIImageHosts.Count == 0 ? null : new List<string>(A2UIImageHosts),
         PinnedPagesByGateway = NullIfEmpty(ClonePinnedPages(_data.PinnedPagesByGateway)),
+        HomeTabByGateway = CloneHomeTabs(_data.HomeTabByGateway, nullIfEmpty: true),
         SkippedUpdateTag = string.IsNullOrWhiteSpace(SkippedUpdateTag) ? null : SkippedUpdateTag,
         PreferredGatewayId = string.IsNullOrWhiteSpace(PreferredGatewayId) ? null : PreferredGatewayId,
         UserRules = new List<UserNotificationRule>(UserRules),
@@ -666,6 +713,14 @@ public class SettingsManager
         SandboxMaxTransferBytes = SandboxMaxTransferBytes,
         McpOnlyMode = null
     };
+
+    private static int NormalizeDesktopCompanionScale(int value)
+    {
+        var normalized = DesktopCompanionScale.Normalize(value);
+        if (value != normalized)
+            Logger.Warn($"Desktop lobster scale {value}% was adjusted to the supported size {normalized}%.");
+        return normalized;
+    }
 
     public static string NormalizeAppTheme(string? value)
     {

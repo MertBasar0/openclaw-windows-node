@@ -1,5 +1,6 @@
 using OpenClaw.Chat;
 using OpenClaw.Shared;
+using OpenClaw.Shared.Sessions;
 using OpenClawTray.Services;
 using System.Collections.Immutable;
 
@@ -134,7 +135,7 @@ internal static class ChatSnapshotProjector
             !string.IsNullOrEmpty(session.Key))?.Key;
     }
 
-    private static ChatThread ToThread(SessionInfo session, string title)
+    internal static ChatThread ToThread(SessionInfo session, string title)
     {
         var display = SessionDisplayResolver.Resolve(session);
         return new ChatThread
@@ -152,11 +153,14 @@ internal static class ChatSnapshotProjector
                 ContinuationMessage = NativeToolProjector.SanitizeToolDisplayValue(review.ContinuationMessage),
             } : null,
             IsBackground = display.IsBackground,
+            IsSubagent = string.Equals(display.Classification, "subagent", StringComparison.OrdinalIgnoreCase),
             IsArchived = session.Archived,
             IsChannelSession = display.Classification.ToLowerInvariant() is "direct" or "group" or "channel" or "thread",
             Status = SessionVisibilityFilter.ToChatThreadStatus(session),
             Activity = SessionVisibilityFilter.ToChatThreadActivity(session),
             Workspace = session.Channel,
+            Repository = session.Worktree?.RepoRoot,
+            Branch = session.Worktree?.Branch,
             Model = session.Model,
             ModelProvider = session.Provider,
             ThinkingLevel = session.ThinkingLevel,
@@ -170,9 +174,13 @@ internal static class ChatSnapshotProjector
             ContextTokens = session.ContextTokens,
             LastRunId = session.LastRunId,
             RunStatus = session.Status,
+            LastRunStopped = SessionRunState.HasStoppedLastRun(session),
+            SubagentRunState = session.SubagentRunState,
+            BackgroundProcessCount = session.BackgroundProcessCount,
             RuntimeMs = session.RuntimeMs,
             EndedAt = session.EndedAt,
             CreatedAt = session.StartedAt is { } started ? ToOffset(started) : null,
+            SessionCreatedAtMs = session.CreatedAt,
             UpdatedAt = session.UpdatedAt is { } updated ? ToOffset(updated) : null,
         };
     }
