@@ -218,8 +218,10 @@ internal static class UpdateCheckPipeline
     /// <summary>
     /// Applies extended-stable deferral to a completed check. Returns the outcome
     /// to offer, or null when the update is deferred. When an ordinary winner is
-    /// deferred, the newest eligible security-critical release is activated and
-    /// offered instead, so a newer ordinary release cannot hide it.
+    /// deferred, the newest eligible release that is not explicitly ordinary
+    /// (security-critical, or with a missing or ambiguous marker) is activated and
+    /// offered instead, so a newer ordinary release cannot hide an update that the
+    /// release policy keeps visible.
     /// </summary>
     public static UpdateCheckOutcome? ApplyGatewayPolicy(
         IUpdateCheckBoundary boundary,
@@ -233,20 +235,22 @@ internal static class UpdateCheckPipeline
         if (!CompanionUpdateSuppressionPolicy.ShouldSuppress(gatewayStatus, outcome))
             return outcome;
 
-        var security = SelectNewest(
+        // Only an explicit ordinary marker permits deferral; missing, duplicated or
+        // conflicting markers keep the update visible (docs/RELEASING.md).
+        var visible = SelectNewest(
             boundary,
             currentVersion,
             IsAlphaChannelEnabled,
-            release => UpdateReleasePolicy.Classify(release) ==
-                ReleaseSecurityClassification.Security);
-        if (security is null)
+            release => UpdateReleasePolicy.Classify(release) !=
+                ReleaseSecurityClassification.Ordinary);
+        if (visible is null)
             return null;
 
-        security.Activate();
+        visible.Activate();
         return new UpdateCheckOutcome(
             UpdateFound: true,
-            SelectedRelease: security,
-            ActivatedFallbackTag: security.TagName);
+            SelectedRelease: visible,
+            ActivatedFallbackTag: visible.TagName);
     }
 
     private static UpdateReleaseCandidate? SelectNewest(
