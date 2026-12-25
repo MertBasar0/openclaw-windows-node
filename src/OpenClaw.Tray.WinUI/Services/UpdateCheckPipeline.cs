@@ -44,9 +44,12 @@ internal static class UpdateReleasePolicy
     internal const string SecurityMarker =
         "<!-- openclaw-update: security-critical -->";
 
+    // Singleline lets the shape span line breaks, so a marker comment split across
+    // lines is still counted and fails classification closed instead of vanishing.
     private static readonly System.Text.RegularExpressions.Regex MarkerShapePattern = new(
         @"<!--\s*openclaw-update\s*:.*?-->",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase |
+        System.Text.RegularExpressions.RegexOptions.Singleline |
         System.Text.RegularExpressions.RegexOptions.Compiled);
 
     public static ReleaseSecurityClassification Classify(
