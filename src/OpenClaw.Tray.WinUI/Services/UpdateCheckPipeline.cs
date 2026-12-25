@@ -44,12 +44,12 @@ internal static class UpdateReleasePolicy
     internal const string SecurityMarker =
         "<!-- openclaw-update: security-critical -->";
 
-    // Singleline lets the shape span line breaks, so a marker comment split across
-    // lines is still counted and fails classification closed instead of vanishing.
-    private static readonly System.Text.RegularExpressions.Regex MarkerShapePattern = new(
-        @"<!--\s*openclaw-update\s*:.*?-->",
+    // Counts marker openings rather than complete comments, so a marker comment that is
+    // split across lines or never closed still counts and fails classification closed
+    // instead of vanishing. Each exact marker contains exactly one opening.
+    private static readonly System.Text.RegularExpressions.Regex MarkerOpeningPattern = new(
+        @"<!--\s*openclaw-update\s*:",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase |
-        System.Text.RegularExpressions.RegexOptions.Singleline |
         System.Text.RegularExpressions.RegexOptions.Compiled);
 
     public static ReleaseSecurityClassification Classify(
@@ -73,7 +73,7 @@ internal static class UpdateReleasePolicy
         // classification closed rather than silently disappear from the counts above. A
         // valid ordinary marker combined with such a malformed marker would otherwise be
         // misread as an unambiguous "ordinary" release.
-        var totalMarkerLikeCount = MarkerShapePattern.Matches(release.Body).Count;
+        var totalMarkerLikeCount = MarkerOpeningPattern.Matches(release.Body).Count;
         if (totalMarkerLikeCount != ordinaryMarkerCount + securityMarkerCount)
         {
             return ReleaseSecurityClassification.Unverified;
