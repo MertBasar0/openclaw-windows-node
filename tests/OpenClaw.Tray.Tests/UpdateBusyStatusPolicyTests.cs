@@ -87,6 +87,16 @@ public sealed class UpdateBusyStatusPolicyTests
         Assert.True(reserve < lastGateRelease,
             "The prompt must be reserved before the check gate is released.");
 
+        // The first busy check must come before the updater is loaded or checked, so a
+        // check during the prompt never touches the updater.
+        var busyRead = source.IndexOf(
+            "Volatile.Read(ref _updateInstallInProgress)", StringComparison.Ordinal);
+        Assert.True(busyRead > 0, "Busy check not found");
+        Assert.True(busyRead < source.IndexOf("_updaterLoader.Load()", StringComparison.Ordinal),
+            "The busy check must come before the updater is loaded.");
+        Assert.True(busyRead < source.IndexOf("UpdateCheckPipeline.CheckAsync(", StringComparison.Ordinal),
+            "The busy check must come before the update check.");
+
         var loader = File.ReadAllText(Path.Combine(
             TestRepositoryPaths.GetRepositoryRoot(),
             "src", "OpenClaw.Tray.WinUI", "Services", "UpdateBackendLoader.cs"));
