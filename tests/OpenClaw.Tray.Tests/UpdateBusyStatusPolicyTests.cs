@@ -66,6 +66,33 @@ public sealed class UpdateBusyStatusPolicyTests
         Assert.DoesNotContain(UpdateBusyStatusPolicy.BusyDetail, source);
     }
 
+    [Fact]
+    public void Coordinator_ReservesThePromptBeforeReleasingTheCheckGate()
+    {
+        // WinUI-only seam, as above. The coordinator is the only admission owner for the
+        // release updater: the prompt must be reserved while the check gate is held, so a
+        // check that takes the gate next sees the reservation instead of racing the prompt.
+        var source = File.ReadAllText(Path.Combine(
+            TestRepositoryPaths.GetRepositoryRoot(),
+            "src", "OpenClaw.Tray.WinUI", "Services", "UpdateCoordinator.cs"));
+        const string reservation = "Interlocked.CompareExchange(ref _updateInstallInProgress, 1, 0)";
+        const string stageTwo = "// === Stage 2:";
+
+        Assert.Equal(1, CountOccurrences(source, reservation));
+        var reserve = source.IndexOf(reservation, StringComparison.Ordinal);
+        var stage2 = source.IndexOf(stageTwo, StringComparison.Ordinal);
+        Assert.True(stage2 > 0, "Stage 2 marker not found");
+        var lastGateRelease = source.LastIndexOf(
+            "_updateCheckGate.Release();", stage2, StringComparison.Ordinal);
+        Assert.True(reserve < lastGateRelease,
+            "The prompt must be reserved before the check gate is released.");
+
+        var loader = File.ReadAllText(Path.Combine(
+            TestRepositoryPaths.GetRepositoryRoot(),
+            "src", "OpenClaw.Tray.WinUI", "Services", "UpdateBackendLoader.cs"));
+        Assert.DoesNotContain("SemaphoreSlim", loader);
+    }
+
     private static int CountOccurrences(string text, string value)
     {
         var count = 0;
